@@ -10,12 +10,17 @@ const toggleVariants = cva(
       variant: {
         default: "bg-transparent",
         outline: "border border-input bg-transparent hover:bg-muted",
+        /** A pill chip that turns saffron when on (languages). */
+        chip: "rounded-full border border-input bg-white font-semibold text-ink hover:bg-white data-[state=on]:border-saffron data-[state=on]:bg-saffron-soft data-[state=on]:text-saffron-text",
+        /** A pill chip that turns ink when on (wishes, relations). */
+        "chip-ink": "rounded-full border border-input bg-white font-semibold text-ink hover:bg-white data-[state=on]:border-ink data-[state=on]:bg-ink data-[state=on]:text-white",
       },
       size: {
         default:
           "h-8 min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         sm: "h-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        chip: "h-10 px-3.5 text-sm",
       },
     },
     defaultVariants: {

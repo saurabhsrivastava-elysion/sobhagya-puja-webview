@@ -1,234 +1,198 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { createFileRoute, Link } from '@tanstack/react-router';
-import {
-  BadgeCheck,
-  CalendarClock,
-  ChevronRight,
-  Clock,
-  Languages,
-  MapPin,
-  Phone,
-  Star,
-  UserRoundSearch,
-} from 'lucide-react';
-import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { z } from 'zod';
 
-import { NavPage } from '@/components/layout/bottom-nav';
-import { PageHeader } from '@/components/layout/page-header';
-import { EmptyState } from '@/components/shared/empty-state';
+import { BackButton, BottomBar, Level2Page, SectionTitle } from '@/components/design/kit';
 import { QueryError } from '@/components/shared/query-error';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ListSkeleton, LoadMore } from '@/features/puja/components/lists';
-import { PersonAvatar } from '@/features/puja/components/person';
-import { PujaImage } from '@/features/puja/components/puja-image';
 import { pujaQueries } from '@/features/puja/queries';
-import type { BookableAstrologer } from '@/features/puja/schemas';
-import { formatMinutes, formatRupees, formatSlot } from '@/lib/format';
+import type { Puja } from '@/features/puja/schemas';
+import { BookStep } from '@/features/user/book-step';
+import { PujaPhoto, ratingText } from '@/features/user/cards';
 import { cn } from '@/lib/utils';
+import { formatMinutes, formatNumber, formatRupees } from '@/lib/format';
 
 export const Route = createFileRoute('/_app/u/pujas/$pujaId')({
-  component: PujaDetail,
+  validateSearch: z.object({
+    /** The booking step, on the same page (switched with replace: no extra history). */
+    step: z.enum(['book']).optional().catch(undefined),
+    /** Pandit to preselect (old book links). */
+    pandit: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i)
+      .optional()
+      .catch(undefined),
+  }),
+  component: PujaPage,
 });
 
-function PujaDetail() {
+/** Level 2: a pooja's details, and booking it on the same page. */
+function PujaPage() {
   const { pujaId } = Route.useParams();
+  const { step, pandit } = Route.useSearch();
+  const navigate = useNavigate({ from: '/u/pujas/$pujaId' });
   const puja = useQuery(pujaQueries.puja(pujaId));
-  const astrologers = useInfiniteQuery(pujaQueries.astrologers(pujaId));
-  const list = astrologers.data?.pages.flatMap((p) => p.items) ?? [];
-  const [expanded, setExpanded] = useState(false);
-  const [slide, setSlide] = useState(0);
 
-  return (
-    <NavPage>
-      <PageHeader title={puja.data?.name ?? 'Pooja'} backTo="/u" />
+  const setStep = (next: 'book' | undefined) => {
+    void navigate({ search: (s) => ({ ...s, step: next }), replace: true, resetScroll: true });
+    window.scrollTo({ top: 0 });
+  };
 
-      {puja.isPending ? (
-        <div className="flex flex-col gap-3 pb-4">
-          <Skeleton className="aspect-[16/10] w-full rounded-none" />
-          <div className="flex flex-col gap-3 px-4 pt-2">
-            <Skeleton className="h-6 w-2/3" />
-            <div className="flex gap-2">
-              <Skeleton className="h-8 w-20 rounded-full" />
-              <Skeleton className="h-8 w-28 rounded-full" />
-            </div>
-            <Skeleton className="h-16 w-full" />
-          </div>
-        </div>
-      ) : puja.isError ? (
-        <div className="p-4">
-          <QueryError error={puja.error} onRetry={() => void puja.refetch()} />
-        </div>
-      ) : (
-        <>
-          <div className="relative">
-            {puja.data.images.length > 0 ? (
-              <div
-                className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-                onScroll={(e) => {
-                  const el = e.currentTarget;
-                  setSlide(Math.round(el.scrollLeft / el.clientWidth));
-                }}
-              >
-                {puja.data.images.map((src) => (
-                  <div key={src} className="aspect-[16/10] w-full shrink-0 snap-center bg-muted">
-                    <PujaImage src={src} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="aspect-[16/10] w-full">
-                <PujaImage />
-              </div>
-            )}
-            {puja.data.images.length > 1 && (
-              <div className="absolute inset-x-0 bottom-6 flex justify-center gap-1.5">
-                {puja.data.images.map((src, i) => (
-                  <span
-                    key={src}
-                    className={cn(
-                      'h-1.5 rounded-full bg-card/70 transition-all duration-200',
-                      i === slide ? 'w-5 bg-card' : 'w-1.5',
-                    )}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+  if (puja.isPending) return <PujaSkeleton />;
+  if (puja.isError) {
+    return (
+      <Level2Page className="gap-4 p-4">
+        <BackButton fallback="/u" />
+        <QueryError error={puja.error} onRetry={() => void puja.refetch()} />
+      </Level2Page>
+    );
+  }
 
-          <section className="relative -mt-4 flex flex-col gap-3 rounded-t-3xl bg-background px-4 pt-5 pb-2">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-xl leading-snug font-bold tracking-tight">{puja.data.name}</h2>
-              <p className="shrink-0 text-xl leading-snug font-bold text-primary-strong">
-                {formatRupees(puja.data.price)}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <InfoChip icon={<Clock />}>{formatMinutes(puja.data.durationMinutes)}</InfoChip>
-              {puja.data.languages.length > 0 && (
-                <InfoChip icon={<Languages />}>{puja.data.languages.join(', ')}</InfoChip>
-              )}
-              {puja.data.callAllowed && <InfoChip icon={<Phone />}>Call with your astrologer</InfoChip>}
-            </div>
-
-            {puja.data.description && (
-              <div className="surface p-4">
-                <p className="mb-1 text-sm font-semibold">About this pooja</p>
-                <p
-                  className={cn(
-                    'text-sm leading-relaxed whitespace-pre-line text-muted-foreground',
-                    !expanded && 'line-clamp-4',
-                  )}
-                >
-                  {puja.data.description}
-                </p>
-                {puja.data.description.length > 200 && (
-                  <button
-                    type="button"
-                    onClick={() => setExpanded((v) => !v)}
-                    className="mt-1 -ml-1 h-9 px-1 text-sm font-semibold text-primary-strong"
-                  >
-                    {expanded ? 'Show less' : 'Read more'}
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-        </>
-      )}
-
-      <section id="astrologers" className="flex scroll-mt-14 flex-col gap-3 px-4 pt-4 pb-4">
-        <div>
-          <h3 className="text-base font-bold">Choose your astrologer</h3>
-          <p className="text-[13px] text-muted-foreground">
-            Verified by Sobhagya. Pick one to see free times.
-          </p>
-        </div>
-        {astrologers.isPending ? (
-          <ListSkeleton rows={3} />
-        ) : astrologers.isError ? (
-          <QueryError error={astrologers.error} onRetry={() => void astrologers.refetch()} />
-        ) : list.length === 0 ? (
-          <EmptyState
-            icon={UserRoundSearch}
-            title="No astrologer is free for this pooja right now"
-            description="Please check again later."
-          />
-        ) : (
-          <>
-            {list.map((a) => (
-              <AstrologerCard key={a.astrologerId} pujaId={pujaId} astrologer={a} />
-            ))}
-            <LoadMore {...astrologers} />
-          </>
-        )}
-      </section>
-    </NavPage>
-  );
+  if (step === 'book')
+    return <BookStep puja={puja.data} initialPandit={pandit} onBack={() => setStep(undefined)} />;
+  return <About puja={puja.data} onBook={() => setStep('book')} />;
 }
 
-function InfoChip({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <span className="flex h-8 items-center gap-1.5 rounded-full bg-primary-soft px-3 text-[13px] font-medium text-foreground [&_svg]:size-4 [&_svg]:text-primary-strong">
-      {icon}
-      {children}
-    </span>
-  );
-}
+const HOW = [
+  ['Book', 'Pick a pandit and time. Pay from your wallet.'],
+  ['Pandit accepts', 'Usually within a few hours. Then you can chat.'],
+  ['Pooja is done', 'The pandit sends photos and video in the chat.'],
+  ['You confirm', 'Tell us it was done. That is all.'],
+] as const;
 
-function AstrologerCard({ pujaId, astrologer: a }: { pujaId: string; astrologer: BookableAstrologer }) {
-  const rating = a.pujaRating ?? a.rating;
-  const languages = a.pujaLanguages.length ? a.pujaLanguages : a.languages;
+function About({ puja: p, onBook }: { puja: Puja; onBook: () => void }) {
+  const reviews = useQuery(pujaQueries.pujaReviews(p.id));
+  const rating = ratingText(p.rating, p.reviewCount);
+  const booked = p.bookedCount ? `${formatNumber(p.bookedCount)} booked` : null;
+  // Only what the pooja's record says; a fact the admin left empty is not shown.
   const facts = [
-    a.yearsOfExperience ? `${a.yearsOfExperience} yrs exp` : '',
-    Number(a.pujasCompleted) > 0 ? `${a.pujasCompleted} poojas` : '',
-    languages.join(', '),
-  ].filter(Boolean);
+    { k: 'Time', v: formatMinutes(p.durationMinutes) },
+    { k: 'Mode', v: p.mode },
+    { k: 'You get', v: p.deliverables.join(', ') },
+    { k: 'Language', v: p.languages.join(', ') },
+  ].filter((f) => f.v && f.v !== '—');
+  const reviewItems = (reviews.data?.items ?? []).filter((r) => r.rating);
 
   return (
-    <Link
-      to="/u/book/$pujaId/$astrologerId"
-      params={{ pujaId, astrologerId: a.astrologerId }}
-      className="flex flex-col gap-3 surface p-4 transition-transform duration-150 active:scale-[0.99] active:bg-muted/40"
-    >
-      <div className="flex gap-3">
-        <PersonAvatar name={a.name} src={a.avatar} className="size-14" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-[15px] font-semibold">{a.name || 'Astrologer'}</p>
-            <BadgeCheck className="size-4 shrink-0 fill-primary text-card" aria-label="Verified" />
-            {rating !== null && (
-              <span className="ml-auto flex h-6 shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 text-xs font-bold text-warning-text">
-                <Star className="size-3.5 fill-warning text-warning" />
-                {Number(rating).toFixed(1)}
-              </span>
-            )}
-          </div>
-          {a.templeOrCity && (
-            <p className="mt-0.5 flex items-center gap-1 truncate text-[13px] text-muted-foreground">
-              <MapPin className="size-3.5 shrink-0" />
-              <span className="truncate">{a.templeOrCity}</span>
-            </p>
+    <Level2Page>
+      <div className="relative h-60 shrink-0 bg-sand">
+        <PujaPhoto src={p.images[0]} />
+        <BackButton
+          fallback="/u"
+          className="absolute top-4 left-4 bg-white shadow-[0_2px_8px_rgb(31_26_23/0.12)] active:bg-white"
+        />
+      </div>
+
+      <div className="relative -mt-6 flex flex-1 flex-col gap-6 rounded-t-3xl bg-background px-5 pt-6 pb-8">
+        <div className="flex flex-col gap-2.5">
+          {p.categories[0] && (
+            <Badge variant="waiting" className="bg-saffron-soft text-saffron-strong">
+              {p.categories[0].name}
+            </Badge>
           )}
-          {facts.length > 0 && (
-            <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{facts.join(' · ')}</p>
+          <h1 className="font-serif text-[26px] leading-tight font-bold">{p.name}</h1>
+          {(rating || booked) && (
+            <span className="text-sm text-muted-foreground">
+              {[rating, booked].filter(Boolean).join(' · ')}
+            </span>
           )}
         </div>
-      </div>
-      <div className="flex items-center justify-between gap-2 border-t border-dashed pt-3">
-        {a.nextAvailableAt ? (
-          <p className="flex items-center gap-1.5 text-[13px] font-medium text-success-text">
-            <CalendarClock className="size-4" />
-            Next free: {formatSlot(a.nextAvailableAt)}
-          </p>
-        ) : (
-          <p className="text-[13px] text-muted-foreground">See free times</p>
+
+        <div className={cn('grid gap-2', facts.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+          {facts.map((f) => (
+            <div key={f.k} className="flex flex-col gap-1 rounded-2xl border border-hairline bg-card p-3">
+              <span className="text-xs text-muted-foreground">{f.k}</span>
+              <span className="text-sm leading-snug font-bold">{f.v}</span>
+            </div>
+          ))}
+        </div>
+
+        {(p.tagline || p.description) && (
+          <div className="flex flex-col gap-2 text-[15px] leading-relaxed text-ink-soft">
+            {p.tagline && p.description && <p className="font-semibold text-ink">{p.tagline}</p>}
+            <p className="whitespace-pre-line">{p.description || p.tagline}</p>
+          </div>
         )}
-        <span className="flex items-center gap-0.5 text-[13px] font-semibold text-primary-strong">
-          Book
-          <ChevronRight className="size-4" />
-        </span>
+
+        <section className="flex flex-col gap-3">
+          <SectionTitle>How it works</SectionTitle>
+          <ol className="flex flex-col">
+            {HOW.map(([title, text], i) => (
+              <li key={title} className="flex gap-3.5">
+                <div className="flex flex-col items-center">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-saffron text-sm font-bold">
+                    {i + 1}
+                  </span>
+                  <span className={i < HOW.length - 1 ? 'w-0.5 flex-1 bg-primary-tint' : 'w-0.5 flex-1'} />
+                </div>
+                <div className="flex flex-col gap-0.5 pt-1 pb-[18px]">
+                  <span className="text-[15px] font-bold">{title}</span>
+                  <span className="text-sm leading-relaxed text-muted-foreground">{text}</span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {reviewItems.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <SectionTitle>What people say</SectionTitle>
+            <div className="-mx-5 no-scrollbar flex gap-3 overflow-x-auto px-5 pb-1">
+              {reviewItems.map((r, i) => {
+                const n = Math.round(r.rating ?? 0);
+                return (
+                  <div
+                    key={i}
+                    className="flex w-[260px] shrink-0 flex-col gap-2 rounded-[18px] border border-hairline bg-card p-4"
+                  >
+                    <span
+                      className="text-sm tracking-[2px] text-saffron-text"
+                      aria-label={`${n} out of 5 stars`}
+                    >
+                      {'★'.repeat(n)}
+                      {'☆'.repeat(5 - n)}
+                    </span>
+                    {r.text && (
+                      <span className="line-clamp-4 text-sm leading-relaxed text-ink-soft">{r.text}</span>
+                    )}
+                    <span className="text-[13px] font-bold">{r.userName}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
-    </Link>
+
+      <BottomBar className="flex-row items-center gap-4">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[22px] font-bold">{formatRupees(p.price)}</span>
+          <span className="text-xs text-muted-foreground">Full refund if pandit says no</span>
+        </div>
+        <Button size="lg" className="h-[54px] flex-1 rounded-2xl" onClick={onBook}>
+          Book now
+        </Button>
+      </BottomBar>
+    </Level2Page>
+  );
+}
+
+function PujaSkeleton() {
+  return (
+    <Level2Page>
+      <Skeleton className="h-60 rounded-none" />
+      <div className="flex flex-col gap-4 p-5">
+        <Skeleton className="h-6 w-28" />
+        <Skeleton className="h-8 w-3/4" />
+        <div className="grid grid-cols-3 gap-2">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+        </div>
+        <Skeleton className="h-24" />
+      </div>
+    </Level2Page>
   );
 }

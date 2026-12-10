@@ -1,15 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { NavPage } from '@/components/layout/bottom-nav';
-import { BookingDetail } from '@/features/puja/components/booking-detail';
+import { MyBooking } from '@/features/user/my-booking';
 
+/** Level 2: one booking for every status, with its chat. */
 export const Route = createFileRoute('/_app/u/bookings/$id')({
   component: function UserBooking() {
     const { id } = Route.useParams();
-    return (
-      <NavPage>
-        <BookingDetail role="user" id={id} />
-      </NavPage>
-    );
+    return <MyBooking id={id} />;
   },
 });

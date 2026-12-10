@@ -58,6 +58,8 @@ export const meSchema = z.looseObject({
   name: str,
   avatar: str,
   numericId: numberish,
+  /** The user's own birth date (DD/MM/YYYY) from their saved birth profile; null for astrologers. */
+  dateOfBirth: z.string().nullish(),
 });
 export type Me = z.infer<typeof meSchema>;
 
@@ -91,8 +93,55 @@ export const pujaSchema = z.looseObject({
     .nullish()
     .transform((v) => v ?? true),
   isActive: z.boolean().nullish(),
+  tagline: str,
+  /** "Online" etc.; shown as a fact on the pooja page. */
+  mode: str,
+  /** What the user gets, e.g. "Photos", "Video". */
+  deliverables: strList,
+  rating: numberish,
+  reviewCount: numberish,
+  bookedCount: numberish,
+  isMostBooked: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
 });
 export type Puja = z.infer<typeof pujaSchema>;
+
+export const PUJA_SORTS = ['default', 'popular', 'price_asc'] as const;
+export type PujaSort = (typeof PUJA_SORTS)[number];
+
+/** `GET /pujas/:id/quote`: the price against the wallet. Balance fields are null when it could not be read. */
+export const quoteSchema = z.looseObject({
+  pujaId: z.string(),
+  price: numberish,
+  balance: numberish,
+  canPay: z.boolean().nullish(),
+  leftAfter: numberish,
+  shortfall: numberish,
+});
+export type Quote = z.infer<typeof quoteSchema>;
+
+export const reviewSchema = z.looseObject({
+  rating: numberish,
+  text: str,
+  createdAt: isoDate,
+  userName: str,
+  pujaName: str,
+  astrologerName: str,
+});
+export type Review = z.infer<typeof reviewSchema>;
+
+/** `GET /pujas/:id/reviews`: a page plus the pooja's overall rating. */
+export const pujaReviewsSchema = z.looseObject({
+  rating: numberish,
+  reviewCount: numberish,
+  items: z.array(reviewSchema),
+  hasMore: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
+});
 
 export const bookableAstrologerSchema = z.looseObject({
   astrologerId: z.string(),
@@ -110,14 +159,37 @@ export const bookableAstrologerSchema = z.looseObject({
   pujasCompleted: numberish,
   pujaRating: numberish,
   pujaRatingCount: numberish,
+  yearsOfExperienceNumber: numberish,
+  isTopRated: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
   nextAvailableAt: isoDate,
 });
 export type BookableAstrologer = z.infer<typeof bookableAstrologerSchema>;
+
+/** `GET /bookings/:id/alternatives`: other pandits for a booking whose pandit dropped out. */
+export const alternativesSchema = z.looseObject({
+  originalTime: isoDate,
+  deadline: isoDate,
+  switchesLeft: numberish,
+  items: z.array(
+    bookableAstrologerSchema.extend({
+      availableAtYourTime: z
+        .boolean()
+        .nullish()
+        .transform((v) => v ?? false),
+    }),
+  ),
+});
+export type Alternatives = z.infer<typeof alternativesSchema>;
 
 export const startTimesSchema = z.looseObject({
   durationMinutes: numberish,
   gapMinutes: numberish,
   stepMinutes: numberish,
+  /** Suggestable times only: how many the pandit may offer. */
+  maxTimes: numberish,
   from: isoDate,
   to: isoDate,
   days: z.array(z.looseObject({ date: z.string(), startTimes: z.array(z.string()) })),
@@ -130,6 +202,8 @@ export const BOOKING_STATUSES = [
   'PAYMENT_PENDING',
   'PAYMENT_FAILED',
   'PENDING',
+  'TIME_SUGGESTED',
+  'NEEDS_NEW_PANDIT',
   'CONFIRMED',
   'LIVE',
   'MARKED_DONE',
@@ -170,18 +244,41 @@ export const bookingSchema = z.looseObject({
   astrologer: party,
   slotStart: isoDate,
   slotEnd: isoDate,
-  userDetails: z.looseObject({ name: str, gotra: str, dateOfBirth: str, sankalp: str }).nullish(),
+  userDetails: z
+    .looseObject({
+      name: str,
+      gotra: str,
+      gotraUnknown: z.boolean().nullish(),
+      dateOfBirth: str,
+      sankalp: str,
+      wishes: strList,
+      bookingFor: z.string().nullish(),
+      relation: str,
+    })
+    .nullish(),
   amount: numberish,
+  /** Where the money stands, in the backend's words ("₹7,500 held safely until the pooja is done"). */
+  moneyLine: z.looseObject({ kind: str, text: str }).nullish(),
   /** Astrologer only: what they get after Sobhagya's commission (absent for the user). */
   astrologerEarning: numberish.optional(),
   acceptDeadline: isoDate,
   acceptedAt: isoDate,
+  /** TIME_SUGGESTED: the pandit's other times, until `expiresAt`. */
+  suggestion: z
+    .looseObject({ times: z.array(z.string()), suggestedAt: isoDate, expiresAt: isoDate })
+    .nullish(),
+  /** NEEDS_NEW_PANDIT: until when the user can choose another pandit, and how many switches are left. */
+  choice: z.looseObject({ deadline: isoDate, switchesLeft: numberish }).nullish(),
+  switchCount: numberish,
+  /** Photos and videos shared in the chat (the pandit needs one before marking a live pooja done). */
+  mediaCount: numberish,
   liveAt: isoDate,
   markedDoneAt: isoDate,
   markedDoneNote: z.string().nullish(),
   autoCompleteAt: isoDate,
   disputedAt: isoDate,
   disputeReason: z.string().nullish(),
+  disputeReasonCode: z.string().nullish(),
   completedAt: isoDate,
   endedAt: isoDate,
   refund: z.looseObject({ amount: numberish, status: z.string().nullish() }).nullish(),
@@ -200,20 +297,33 @@ export const bookingSchema = z.looseObject({
 });
 export type Booking = z.infer<typeof bookingSchema>;
 
-export const BOOKING_TABS = {
-  user: [
-    { value: 'upcoming', label: 'Upcoming' },
-    { value: 'active', label: 'Ongoing' },
-    { value: 'past', label: 'Past' },
-  ],
-  astrologer: [
-    { value: 'pending_acceptance', label: 'Requests' },
-    { value: 'upcoming', label: 'Upcoming' },
-    { value: 'active', label: 'Ongoing' },
-    { value: 'past', label: 'Past' },
-  ],
-} as const;
-export type BookingTab = 'upcoming' | 'active' | 'past' | 'pending_acceptance';
+/**
+ * puja-service list tabs. `open` is everything not yet ended (the user's "Active", what waits on the
+ * user first); `pending_acceptance` is the pandit's requests.
+ */
+export type BookingTab = 'upcoming' | 'active' | 'open' | 'past' | 'pending_acceptance';
+
+/** `GET /bookings/summary`: the user's badge counts and the "Live now" banner. */
+export const userSummarySchema = z.looseObject({
+  needsReply: numberish,
+  open: numberish,
+  liveBooking: bookingSchema.nullish(),
+});
+export type UserSummary = z.infer<typeof userSummarySchema>;
+
+/** `GET /partner/summary`: the pandit's badge counts. */
+export const partnerSummarySchema = z.looseObject({
+  newRequests: numberish,
+  waitingForUser: numberish,
+  unreadChats: numberish,
+  live: numberish,
+});
+export type PartnerSummary = z.infer<typeof partnerSummarySchema>;
+
+/** `GET /partner/bookings/calendar`: bookings per IST day (YYYY-MM-DD) for the week strip. */
+export const partnerCalendarSchema = z.looseObject({
+  days: z.array(z.looseObject({ date: z.string(), count: numberish })),
+});
 
 /* ---- Astrologer: applications and availability ---- */
 
@@ -235,27 +345,6 @@ export type Application = z.infer<typeof applicationSchema>;
 
 export const catalogueItemSchema = pujaSchema.extend({ application: applicationSchema.nullish() });
 export type CatalogueItem = z.infer<typeof catalogueItemSchema>;
-
-export const calendarSchema = z.looseObject({
-  gapMinutes: numberish,
-  windows: z.array(z.looseObject({ id: z.string(), startTime: z.string(), endTime: z.string() })),
-  bookings: z.array(
-    z.looseObject({
-      bookingId: z.string(),
-      startTime: z.string(),
-      endTime: z.string(),
-      status: str,
-      pujaName: str,
-      userName: str,
-    }),
-  ),
-});
-export type Calendar = z.infer<typeof calendarSchema>;
-
-export const patternResultSchema = z.looseObject({
-  created: z.array(z.unknown()),
-  skipped: z.array(z.looseObject({ date: z.string(), reason: z.string() })),
-});
 
 /* ---- Chat ---- */
 

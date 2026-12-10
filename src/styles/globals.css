@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/lora';
 @import '@fontsource-variable/geist-mono';
 
 @custom-variant dark (&:is(.dark *));
@@ -9,9 +10,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-jakarta);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-inter);
+  --font-heading: var(--font-jakarta);
+  --font-serif: var(--font-lora);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -53,12 +55,29 @@
   --color-free-text: var(--free-text);
   --color-booked: var(--booked);
   --color-booked-text: var(--booked-text);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-canvas: var(--canvas);
+  --color-hairline: var(--hairline);
+  --color-sand: var(--sand);
+  --color-saffron: var(--saffron);
+  --color-saffron-text: var(--saffron-text);
+  --color-saffron-strong: var(--saffron-strong);
+  --color-saffron-soft: var(--saffron-soft);
+  --color-saffron-wash: var(--saffron-wash);
+  --color-live: var(--live);
+  --color-live-text: var(--live-text);
+  --color-confirmed: var(--confirmed);
+  --color-confirmed-text: var(--confirmed-text);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --shadow-card: var(--shadow-card);
   --shadow-float: var(--shadow-float);
+  --shadow-bar: var(--shadow-bar);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -73,71 +92,92 @@
  * --primary is the app's Material orange; swap it to rebrand.
  */
 :root {
-  /* Self-hosted fonts (next/font did this before). */
-  --font-inter: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Self-hosted fonts. The design uses Plus Jakarta Sans everywhere and Lora for big user-side titles. */
+  --font-jakarta: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-lora: 'Lora Variable', Georgia, serif;
   --font-geist-mono: 'Geist Mono Variable', ui-monospace, monospace;
-  --radius: 0.625rem;
+  --radius: 0.875rem;
 
-  --background: #ffffff;
-  --foreground: #1e1b3a;
+  /*
+   * "Pooja Partner App" design: warm paper on both the user and the astrologer side. Buttons are
+   * saffron or ink only.
+   */
+  --ink: #1f1a17; /* text, dark buttons, selected tabs */
+  --ink-soft: #3d332c; /* body copy on tinted surfaces */
+  --canvas: #fbf7f2; /* page background */
+  --hairline: #f3ece3; /* card borders */
+  --sand: #f1e6d8; /* image placeholders, avatars */
+  --saffron: #ffa116; /* the one accent: primary buttons, selection, dots */
+  --saffron-text: #a15c00; /* saffron text on white (4.5:1) */
+  --saffron-strong: #7a4500;
+  --saffron-soft: #fff3e0; /* tinted surfaces, icon tiles */
+  --saffron-wash: #fff8ee; /* selected cards */
+  --live: #d9f4f1;
+  --live-text: #00806f;
+  --confirmed: #e2ecfe;
+  --confirmed-text: #1d4ed8;
+  --danger: #d91a43;
+  --danger-soft: #ffe1e7;
+
+  --background: var(--canvas);
+  --foreground: var(--ink);
   --card: #ffffff;
-  --card-foreground: #1e1b3a;
+  --card-foreground: var(--ink);
   --popover: #ffffff;
-  --popover-foreground: #1e1b3a;
-  --elevated: #f5f5f8;
+  --popover-foreground: var(--ink);
+  --elevated: #f7f1ea;
 
-  --primary: #ff9800; /* app buttons, active tab, toggles */
-  --primary-foreground: #ffffff;
-  --primary-strong: #ef6c00; /* pressed buttons, orange text on white */
-  --primary-soft: #fff4e5; /* selected chips, tinted surfaces */
-  --primary-tint: #ffcc80; /* borders on tinted surfaces (app toggle track) */
-  --brand: #b3402a; /* "Namastey" maroon, used sparingly */
+  --primary: var(--saffron);
+  --primary-foreground: var(--ink);
+  --primary-strong: var(--saffron-text);
+  --primary-soft: var(--saffron-soft);
+  --primary-tint: #f1d3a6;
+  --brand: #b3402a;
 
-  --secondary: #f5f5f8;
-  --secondary-foreground: #1e1b3a;
-  --muted: #f5f5f8;
-  --muted-foreground: #6b6a80;
-  --accent: #fff4e5;
-  --accent-foreground: #1e1b3a;
+  --secondary: #f1e9df;
+  --secondary-foreground: var(--ink);
+  --muted: #f1e9df;
+  --muted-foreground: #5c524a;
+  --accent: var(--saffron-soft);
+  --accent-foreground: var(--ink);
 
-  --success: #00a693;
-  --warning: #ffb300;
-  --destructive: #e53935;
-  --info: #3b82f6;
+  --success: #00806f;
+  --warning: #ffa116;
+  --destructive: #d91a43;
+  --info: #1d4ed8;
 
-  /* Readable text colours for tinted badges */
-  --success-text: #00796b;
+  --success-text: #00806f;
   --warning-text: #a15c00;
-  --danger-text: #c62828;
+  --danger-text: #d91a43;
   --info-text: #1d4ed8;
 
-  /* Availability: free time vs booked poojas */
-  --free: #e7f6f3;
-  --free-text: #00695c;
-  --booked: #fff4e5;
-  --booked-text: #b45309;
+  --free: #d9f4f1;
+  --free-text: #00806f;
+  --booked: #fff3e0;
+  --booked-text: #a15c00;
 
-  --border: #ededf3;
-  --input: #e3e3eb;
-  --ring: #ff9800;
+  --border: #eee6dc;
+  --input: #e3d8cb;
+  --ring: #ffa116;
 
-  --shadow-card: 0 1px 2px rgb(30 27 58 / 0.04), 0 2px 12px rgb(30 27 58 / 0.06);
-  --shadow-float: 0 -4px 20px rgb(30 27 58 / 0.08);
+  --shadow-card: 0 1px 2px rgb(31 26 23 / 0.04), 0 6px 18px rgb(120 70 20 / 0.06);
+  --shadow-float: 0 8px 24px rgb(31 26 23 / 0.12);
+  --shadow-bar: 0 -1px 0 #eee6dc, 0 -8px 24px rgb(31 26 23 / 0.06);
 
-  --chart-1: #ef6c00;
-  --chart-2: #00a693;
-  --chart-3: #3b82f6;
-  --chart-4: #e53935;
+  --chart-1: #ffa116;
+  --chart-2: #00806f;
+  --chart-3: #1d4ed8;
+  --chart-4: #d91a43;
   --chart-5: #a855f7;
 
   --sidebar: #ffffff;
-  --sidebar-foreground: #1e1b3a;
-  --sidebar-primary: #ff9800;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f5f5f8;
-  --sidebar-accent-foreground: #1e1b3a;
-  --sidebar-border: #ededf3;
-  --sidebar-ring: #ff9800;
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--saffron);
+  --sidebar-primary-foreground: var(--ink);
+  --sidebar-accent: #f1e9df;
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: #eee6dc;
+  --sidebar-ring: var(--saffron);
 }
 
 /* The WebView is forced light ("color-scheme: light only"); this is kept only so .dark never breaks. */
@@ -228,7 +268,17 @@
 /* A card surface: white, soft shadow, hairline border. Used by every list item and panel. */
 @utility surface {
   background-color: var(--card);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 1.4);
+  border: 1px solid var(--hairline);
+  border-radius: 1.25rem;
   box-shadow: var(--shadow-card);
+}
+
+/* A visually hidden label for inputs whose purpose is shown another way. */
+@utility sr-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

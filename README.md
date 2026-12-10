@@ -26,13 +26,15 @@ pnpm dev                 # http://localhost:3002
 
 ### Environment
 
-| Variable                   | Used for                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| `VITE_API_URL`             | API gateway (`https://micro.sobhagya.in`). Services are reached at `/auth`, `/puja`, `/calling`. |
-| `VITE_AUTH_API_URL`        | Optional. auth-service directly (local: `http://localhost:4004`).                          |
-| `VITE_PUJA_API_URL`        | Optional. puja-service directly (local: `http://localhost:11001`).                         |
-| `VITE_CALLING_API_URL`     | Optional. calling-service directly (local: `http://localhost:5001`).                       |
-| `VITE_ENABLE_DEV_LAUNCHER` | Optional. `true` shows `/dev/launch`. Off by default, also in `pnpm dev`.      |
+| Variable                   | Used for                                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`             | API gateway (`https://micro.sobhagya.in`). Services are reached at `/auth`, `/puja`, `/calling`.                                              |
+| `VITE_AUTH_API_URL`        | Optional. auth-service directly (local: `http://localhost:4004`).                                                                             |
+| `VITE_PUJA_API_URL`        | Optional. puja-service directly (local: `http://localhost:11001`).                                                                            |
+| `VITE_CALLING_API_URL`     | Optional. calling-service directly (local: `http://localhost:5001`).                                                                          |
+| `VITE_ENABLE_DEV_LAUNCHER` | Optional. `true` shows `/dev/launch` and the dev links on "session ended". Off by default.                                                    |
+| `VITE_DEV_PROXY`           | Optional, dev only. `true` sends browser API calls and sockets through the dev server (`/__gw` → `VITE_API_URL`), so no CORS setup is needed. |
+| `ENABLE_DEV_LOGIN`         | Optional, **server only**. `true` enables `/dev/login` (phone + OTP). Never in production.                                                    |
 
 Without the direct URLs everything goes through the gateway, sockets included (`/puja-socket/socket.io`,
 `/call-socket/socket.io`).
@@ -55,14 +57,46 @@ Backend side, set **`WEBVIEW_PUJA_BASE_URL`** (where this app is hosted, e.g. `h
 The WebView must accept third-party cookies (the cookie belongs to the API host, not this app's host), exactly as
 for the leaderboard. Android: `CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)`.
 
+## Development login
+
+Like the baatein webview's `/internal/auth`: with `ENABLE_DEV_LOGIN=true` on the server (and
+`VITE_ENABLE_DEV_LAUNCHER=true` for the links), open `http://localhost:3002/dev/login`, enter a phone number and
+the OTP. This app's server ([src/features/dev-login/server.ts](src/features/dev-login/server.ts)) calls
+auth-service `signup-login/send-otp` and `verify-otp`, then `POST /puja/api/webview-session` with those tokens,
+and the browser opens the activation link, so the real webview login runs. The app tokens stay on the server:
+auth-service sends the refresh token as an httpOnly cookie, which browser code could not read anyway.
+
+It is a real login. For an astrologer it ends their Sobhagya app session (one session per partner), and
+`verify-otp` replaces the account's push token, so use test accounts. The services must allow this origin
+(`WEBVIEW_PUJA_BASE_URL=http://localhost:3002` in auth-, puja- and calling-service): the production gateway does not
+allow `localhost`.
+
+`/dev/launch` still takes an app session's `Authorization` and `cookies` values directly.
+
+## Design
+
+Screens follow the "Pooja Partner App" design (user and partner pages), built with shadcn/ui: the design's
+variants live in the components themselves (`Button` default/ink/outline/soft/quiet, `Badge`
+live/confirmed/waiting/…, `TabsList` pill/segment, `Toggle` chip), colours in
+[src/styles/globals.css](src/styles/globals.css) (warm paper on both sides),
+and the repeated page structure in [src/components/design/kit.tsx](src/components/design/kit.tsx).
+
+Navigation rules from the design: each side has one Level 1 page with top tabs that switch with `replace` (no
+history); anything tapped there opens a Level 2 page (+1 history, Back = `history.back()`); every action on a
+Level 2 page is a bottom sheet (no history). There is no bottom tab bar; chats live inside each booking.
+
 ## What is in it
 
-**User** — categories and search, puja detail, astrologers for a puja (best rated, next free time), pick a date and
-time (IST) and pay from the wallet, my bookings (upcoming / ongoing / past), cancel, confirm completion, report a
-problem, rate the astrologer, chat (text, photo, video), voice and video call.
+**User** (`/u`: Poojas | My bookings) — "Live now" banner, category grid, category poojas (popular / lowest
+price), search; a pooja page with reviews that turns into the 3-step booking on the same page (pandit → date and
+time → sankalp: myself or family, gotra or "I don't know", wishes), the price against the wallet (quote) and pay;
+one booking page for every status with the chat inside: waiting, pick a time the pandit suggested, choose
+another pandit or a refund, confirmed, live, "was it done?" / problem, rate, cancel.
 
-**Astrologer** — requests and bookings (accept, decline, cancel, mark done), availability (single free time and
-weekly hours, remove), puja catalogue and applications, chat.
+**Astrologer** (`/a`: Home | Chats | My Poojas) — new requests with the reply-by time, a 7-day strip of bookings,
+past poojas; a request page (accept, say no with a listed reason, or suggest other times); the chat with
+Photo / video and Mark done; pooja applications. Pandits no longer set availability (puja-service answers 410), so
+that page is gone.
 
 Live updates come over the puja socket: new messages, typing, and `booking_updated` (status changes from the other
 side or a timer) refresh the screens.

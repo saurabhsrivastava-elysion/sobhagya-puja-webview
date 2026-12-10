@@ -14,6 +14,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppARouteImport } from './routes/_app/a'
 import { Route as AppURouteImport } from './routes/_app/u'
 import { Route as DevLaunchRouteImport } from './routes/dev/launch'
+import { Route as DevLoginRouteImport } from './routes/dev/login'
 import { Route as AppAIndexRouteImport } from './routes/_app/a/index'
 import { Route as AppAAvailabilityRouteImport } from './routes/_app/a/availability'
 import { Route as AppAChatsRouteImport } from './routes/_app/a/chats'
@@ -22,6 +23,7 @@ import { Route as AppCallBookingIdRouteImport } from './routes/_app/call/$bookin
 import { Route as AppChatBookingIdRouteImport } from './routes/_app/chat/$bookingId'
 import { Route as AppUIndexRouteImport } from './routes/_app/u/index'
 import { Route as AppUChatsRouteImport } from './routes/_app/u/chats'
+import { Route as AppAApplyPujaIdRouteImport } from './routes/_app/a/apply.$pujaId'
 import { Route as AppABookingsIdRouteImport } from './routes/_app/a/bookings/$id'
 import { Route as AppUBookingsIndexRouteImport } from './routes/_app/u/bookings/index'
 import { Route as AppUBookingsIdRouteImport } from './routes/_app/u/bookings/$id'
@@ -50,6 +52,11 @@ const AppURoute = AppURouteImport.update({
 const DevLaunchRoute = DevLaunchRouteImport.update({
   id: '/dev/launch',
   path: '/dev/launch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevLoginRoute = DevLoginRouteImport.update({
+  id: '/dev/login',
+  path: '/dev/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAIndexRoute = AppAIndexRouteImport.update({
@@ -92,6 +99,11 @@ const AppUChatsRoute = AppUChatsRouteImport.update({
   path: '/chats',
   getParentRoute: () => AppURoute,
 } as any)
+const AppAApplyPujaIdRoute = AppAApplyPujaIdRouteImport.update({
+  id: '/apply/$pujaId',
+  path: '/apply/$pujaId',
+  getParentRoute: () => AppARoute,
+} as any)
 const AppABookingsIdRoute = AppABookingsIdRouteImport.update({
   id: '/bookings/$id',
   path: '/bookings/$id',
@@ -124,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/a': typeof AppARouteWithChildren
   '/u': typeof AppURouteWithChildren
   '/dev/launch': typeof DevLaunchRoute
+  '/dev/login': typeof DevLoginRoute
   '/a/availability': typeof AppAAvailabilityRoute
   '/a/chats': typeof AppAChatsRoute
   '/a/pujas': typeof AppAPujasRoute
@@ -132,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/u/chats': typeof AppUChatsRoute
   '/a/': typeof AppAIndexRoute
   '/u/': typeof AppUIndexRoute
+  '/a/apply/$pujaId': typeof AppAApplyPujaIdRoute
   '/a/bookings/$id': typeof AppABookingsIdRoute
   '/u/bookings/$id': typeof AppUBookingsIdRoute
   '/u/pujas/$pujaId': typeof AppUPujasPujaIdRoute
@@ -140,6 +154,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/dev/launch': typeof DevLaunchRoute
+  '/dev/login': typeof DevLoginRoute
   '/': typeof AppIndexRoute
   '/a/availability': typeof AppAAvailabilityRoute
   '/a/chats': typeof AppAChatsRoute
@@ -149,6 +164,7 @@ export interface FileRoutesByTo {
   '/u/chats': typeof AppUChatsRoute
   '/a': typeof AppAIndexRoute
   '/u': typeof AppUIndexRoute
+  '/a/apply/$pujaId': typeof AppAApplyPujaIdRoute
   '/a/bookings/$id': typeof AppABookingsIdRoute
   '/u/bookings/$id': typeof AppUBookingsIdRoute
   '/u/pujas/$pujaId': typeof AppUPujasPujaIdRoute
@@ -161,6 +177,7 @@ export interface FileRoutesById {
   '/_app/a': typeof AppARouteWithChildren
   '/_app/u': typeof AppURouteWithChildren
   '/dev/launch': typeof DevLaunchRoute
+  '/dev/login': typeof DevLoginRoute
   '/_app/': typeof AppIndexRoute
   '/_app/a/availability': typeof AppAAvailabilityRoute
   '/_app/a/chats': typeof AppAChatsRoute
@@ -170,6 +187,7 @@ export interface FileRoutesById {
   '/_app/u/chats': typeof AppUChatsRoute
   '/_app/a/': typeof AppAIndexRoute
   '/_app/u/': typeof AppUIndexRoute
+  '/_app/a/apply/$pujaId': typeof AppAApplyPujaIdRoute
   '/_app/a/bookings/$id': typeof AppABookingsIdRoute
   '/_app/u/bookings/$id': typeof AppUBookingsIdRoute
   '/_app/u/pujas/$pujaId': typeof AppUPujasPujaIdRoute
@@ -183,6 +201,7 @@ export interface FileRouteTypes {
     | '/a'
     | '/u'
     | '/dev/launch'
+    | '/dev/login'
     | '/a/availability'
     | '/a/chats'
     | '/a/pujas'
@@ -191,6 +210,7 @@ export interface FileRouteTypes {
     | '/u/chats'
     | '/a/'
     | '/u/'
+    | '/a/apply/$pujaId'
     | '/a/bookings/$id'
     | '/u/bookings/$id'
     | '/u/pujas/$pujaId'
@@ -199,6 +219,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/dev/launch'
+    | '/dev/login'
     | '/'
     | '/a/availability'
     | '/a/chats'
@@ -208,6 +229,7 @@ export interface FileRouteTypes {
     | '/u/chats'
     | '/a'
     | '/u'
+    | '/a/apply/$pujaId'
     | '/a/bookings/$id'
     | '/u/bookings/$id'
     | '/u/pujas/$pujaId'
@@ -219,6 +241,7 @@ export interface FileRouteTypes {
     | '/_app/a'
     | '/_app/u'
     | '/dev/launch'
+    | '/dev/login'
     | '/_app/'
     | '/_app/a/availability'
     | '/_app/a/chats'
@@ -228,6 +251,7 @@ export interface FileRouteTypes {
     | '/_app/u/chats'
     | '/_app/a/'
     | '/_app/u/'
+    | '/_app/a/apply/$pujaId'
     | '/_app/a/bookings/$id'
     | '/_app/u/bookings/$id'
     | '/_app/u/pujas/$pujaId'
@@ -238,6 +262,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   DevLaunchRoute: typeof DevLaunchRoute
+  DevLoginRoute: typeof DevLoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -275,6 +300,13 @@ declare module '@tanstack/react-router' {
       path: '/dev/launch'
       fullPath: '/dev/launch'
       preLoaderRoute: typeof DevLaunchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/login': {
+      id: '/dev/login'
+      path: '/dev/login'
+      fullPath: '/dev/login'
+      preLoaderRoute: typeof DevLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/a/': {
@@ -333,6 +365,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUChatsRouteImport
       parentRoute: typeof AppURoute
     }
+    '/_app/a/apply/$pujaId': {
+      id: '/_app/a/apply/$pujaId'
+      path: '/apply/$pujaId'
+      fullPath: '/a/apply/$pujaId'
+      preLoaderRoute: typeof AppAApplyPujaIdRouteImport
+      parentRoute: typeof AppARoute
+    }
     '/_app/a/bookings/$id': {
       id: '/_app/a/bookings/$id'
       path: '/bookings/$id'
@@ -376,6 +415,7 @@ interface AppARouteChildren {
   AppAChatsRoute: typeof AppAChatsRoute
   AppAPujasRoute: typeof AppAPujasRoute
   AppAIndexRoute: typeof AppAIndexRoute
+  AppAApplyPujaIdRoute: typeof AppAApplyPujaIdRoute
   AppABookingsIdRoute: typeof AppABookingsIdRoute
 }
 
@@ -384,6 +424,7 @@ const AppARouteChildren: AppARouteChildren = {
   AppAChatsRoute: AppAChatsRoute,
   AppAPujasRoute: AppAPujasRoute,
   AppAIndexRoute: AppAIndexRoute,
+  AppAApplyPujaIdRoute: AppAApplyPujaIdRoute,
   AppABookingsIdRoute: AppABookingsIdRoute,
 }
 
@@ -430,6 +471,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   DevLaunchRoute: DevLaunchRoute,
+  DevLoginRoute: DevLoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

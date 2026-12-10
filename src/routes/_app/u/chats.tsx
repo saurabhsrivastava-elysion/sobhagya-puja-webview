@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-import { ChatList } from '@/features/chat/chat-list';
-
+/** Chats now live inside each booking: the old Chats tab opens My bookings. */
 export const Route = createFileRoute('/_app/u/chats')({
-  component: () => <ChatList role="user" />,
+  beforeLoad: () => {
+    throw redirect({ to: '/u', search: { tab: 'bookings' }, replace: true });
+  },
 });

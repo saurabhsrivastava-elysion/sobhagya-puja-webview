@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2, LogIn, RotateCcw } from 'lucide-react';
+import { KeyRound, Loader2, LogIn, RotateCcw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -57,12 +57,20 @@ function SessionExpired() {
         Sobhagya app.
       </p>
       {devLauncherEnabled() && (
-        <Button asChild variant="outline">
-          <a href="/dev/launch">
-            <LogIn />
-            Dev launcher
-          </a>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <a href="/dev/login">
+              <KeyRound />
+              Dev login
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href="/dev/launch">
+              <LogIn />
+              Token launcher
+            </a>
+          </Button>
+        </div>
       )}
     </FullScreen>
   );

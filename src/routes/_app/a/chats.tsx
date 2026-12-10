@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-import { ChatList } from '@/features/chat/chat-list';
-
+/** Chats is a tab of the Level 1 page now. */
 export const Route = createFileRoute('/_app/a/chats')({
-  component: () => <ChatList role="astrologer" />,
+  beforeLoad: () => {
+    throw redirect({ to: '/a', search: { tab: 'chats' }, replace: true });
+  },
 });

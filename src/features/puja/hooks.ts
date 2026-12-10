@@ -1,10 +1,16 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import * as api from '@/features/puja/api';
+import type { DisputeReasonCode } from '@/features/puja/booking-options';
 import { pujaKeys, pujaQueries } from '@/features/puja/queries';
 
-/** Bookings and anything derived from them (availability, chat headers). */
-const BOOKING_KEYS = [pujaKeys.bookings(), pujaKeys.calendars(), [...pujaKeys.all, 'thread']] as const;
+/** Bookings and anything derived from them (summaries, week strip, chat headers, wallet). */
+const BOOKING_KEYS = [
+  pujaKeys.bookings(),
+  [...pujaKeys.all, 'thread'],
+  [...pujaKeys.all, 'threads'],
+  [...pujaKeys.all, 'quote'],
+] as const;
 
 export function useMe() {
   return useQuery(pujaQueries.me());
@@ -13,7 +19,10 @@ export function useMe() {
 export function useCreateBooking() {
   return useMutation({
     mutationFn: api.createBooking,
-    meta: { successMessage: false, invalidates: [pujaKeys.bookings(), [...pujaKeys.all, 'start-times']] },
+    meta: {
+      successMessage: false,
+      invalidates: [pujaKeys.bookings(), [...pujaKeys.all, 'start-times'], [...pujaKeys.all, 'quote']],
+    },
   });
 }
 
@@ -23,8 +32,11 @@ export function useUserBookingAction() {
       action:
         | { type: 'cancel'; id: string; reason: string }
         | { type: 'confirm'; id: string }
-        | { type: 'dispute'; id: string; reason: string }
-        | { type: 'review'; id: string; rating: number; text: string },
+        | { type: 'dispute'; id: string; reasonCode: DisputeReasonCode; details: string }
+        | { type: 'review'; id: string; rating: number; text: string }
+        | { type: 'acceptSuggestion'; id: string; time: string }
+        | { type: 'declineSuggestion'; id: string }
+        | { type: 'switchPandit'; id: string; astrologerId: string; startTime: string },
     ) => {
       switch (action.type) {
         case 'cancel':
@@ -32,9 +44,15 @@ export function useUserBookingAction() {
         case 'confirm':
           return api.userBookingActions.confirm(action.id);
         case 'dispute':
-          return api.userBookingActions.dispute(action.id, action.reason);
+          return api.userBookingActions.dispute(action.id, action.reasonCode, action.details);
         case 'review':
           return api.userBookingActions.review(action.id, action.rating, action.text);
+        case 'acceptSuggestion':
+          return api.userBookingActions.acceptSuggestion(action.id, action.time);
+        case 'declineSuggestion':
+          return api.userBookingActions.declineSuggestion(action.id);
+        case 'switchPandit':
+          return api.userBookingActions.switchPandit(action.id, action.astrologerId, action.startTime);
       }
     },
     meta: { invalidates: BOOKING_KEYS },
@@ -48,7 +66,8 @@ export function usePartnerBookingAction() {
         | { type: 'accept'; id: string }
         | { type: 'reject'; id: string; reason: string }
         | { type: 'cancel'; id: string; reason: string }
-        | { type: 'markDone'; id: string; note: string },
+        | { type: 'markDone'; id: string; note: string }
+        | { type: 'suggest'; id: string; times: string[] },
     ) => {
       switch (action.type) {
         case 'accept':
@@ -59,6 +78,8 @@ export function usePartnerBookingAction() {
           return api.partnerBookingActions.cancel(action.id, action.reason);
         case 'markDone':
           return api.partnerBookingActions.markDone(action.id, action.note);
+        case 'suggest':
+          return api.partnerBookingActions.suggest(action.id, action.times);
       }
     },
     meta: { invalidates: BOOKING_KEYS },
@@ -77,27 +98,5 @@ export function useSaveApplication() {
       body: api.ApplicationInput;
     }) => (isUpdate ? api.updateApplication(pujaId, body) : api.applyToPuja(pujaId, body)),
     meta: { invalidates: [pujaKeys.catalogue()] },
-  });
-}
-
-export function useCreateWindow() {
-  return useMutation({
-    mutationFn: ({ startTime, endTime }: { startTime: string; endTime: string }) =>
-      api.createWindow(startTime, endTime),
-    meta: { invalidates: [pujaKeys.calendars()] },
-  });
-}
-
-export function useCreatePattern() {
-  return useMutation({
-    mutationFn: api.createPattern,
-    meta: { successMessage: false, invalidates: [pujaKeys.calendars()] },
-  });
-}
-
-export function useDeleteWindow() {
-  return useMutation({
-    mutationFn: api.deleteWindow,
-    meta: { successMessage: 'Availability removed', invalidates: [pujaKeys.calendars()] },
   });
 }

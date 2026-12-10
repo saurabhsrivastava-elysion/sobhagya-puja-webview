@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { Loader2, Rocket } from 'lucide-react';
 import { useState } from 'react';
 
@@ -12,7 +12,8 @@ import { isRecord } from '@/lib/utils';
 /**
  * Stands in for the Sobhagya app on a developer machine. With an app user's (or astrologer's)
  * tokens it does what the app does: `POST /puja/api/webview-session`, then opens the activation
- * link, so the real webview login runs end to end. Tokens: `node scripts/dev-tokens.mjs` in auth-service.
+ * link, so the real webview login runs end to end. Tokens: an app session's `Authorization` and
+ * `cookies` values, or use /dev/login (phone + OTP) instead.
  */
 export const Route = createFileRoute('/dev/launch')({
   ssr: false,
@@ -83,8 +84,9 @@ function DevLaunch() {
           Dev launcher
         </h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          Opens Pooja the way the Sobhagya app does. Get tokens with{' '}
-          <code className="rounded bg-muted px-1">node scripts/dev-tokens.mjs</code> in auth-service. A user
+          Opens Pooja the way the Sobhagya app does, with an app session&apos;s{' '}
+          <code className="rounded bg-muted px-1">Authorization</code> and{' '}
+          <code className="rounded bg-muted px-1">cookies</code> values. A user
           opens the user side, an astrologer (role friend) the astrologer side.
         </p>
         <p className="mt-2 text-[13px] text-muted-foreground">
@@ -111,6 +113,12 @@ function DevLaunch() {
         />
       </div>
       {error && <p className="rounded-md bg-destructive/10 p-2 text-[13px] text-danger-text">{error}</p>}
+      <p className="text-[13px] text-muted-foreground">
+        No tokens?{' '}
+        <Link to="/dev/login" className="font-semibold text-saffron-text">
+          Sign in with phone and OTP
+        </Link>
+      </p>
       <Button
         className="h-11"
         disabled={busy || !access.trim() || !refresh.trim()}

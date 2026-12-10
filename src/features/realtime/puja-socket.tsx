@@ -56,6 +56,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // A new message in any of this person's chats: refresh the Chats list (last message, unread count).
     socket.on('thread_updated', () => {
       void queryClient.invalidateQueries({ queryKey: pujaKeys.threads() });
+      // Unread badges on the Chats tab come from the summary.
+      void queryClient.invalidateQueries({ queryKey: pujaKeys.partnerSummary() });
     });
 
     // Status changes from either side or a timer: refresh what shows the booking.
@@ -66,8 +68,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           old && typeof old === 'object' ? { ...old, ...parsed.data } : parsed.data,
         );
       }
+      // Lists, summaries (badges, "Live now"), the week strip and alternatives all live under bookings().
       void queryClient.invalidateQueries({ queryKey: pujaKeys.bookings() });
-      void queryClient.invalidateQueries({ queryKey: pujaKeys.calendars() });
+      void queryClient.invalidateQueries({ queryKey: pujaKeys.threads() });
     });
 
     setValue({ socket, connected: socket.connected });

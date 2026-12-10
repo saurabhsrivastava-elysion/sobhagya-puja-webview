@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import imageCompression from 'browser-image-compression';
 import {
   Check,
@@ -9,27 +8,27 @@ import {
   Loader2,
   Lock,
   MessageCircleHeart,
-  Phone,
   SendHorizontal,
-  Video,
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { toast } from 'sonner';
 
-import { PageHeader } from '@/components/layout/page-header';
 import { QueryError } from '@/components/shared/query-error';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { handOffCallToApp } from '@/features/call/app-bridge';
-import { useVoiceCallTime } from '@/features/call/call-time';
 import * as api from '@/features/puja/api';
-import { BookingStatusBadge } from '@/features/puja/components/booking-status';
-import { PersonAvatar } from '@/features/puja/components/person';
 import { pujaKeys, pujaQueries } from '@/features/puja/queries';
 import { messageSchema, type Message } from '@/features/puja/schemas';
 import { emitWithAck, useRealtime } from '@/features/realtime/puja-socket';
-import { formatDay, formatTime, toDate, toDateKey } from '@/lib/format';
+import { formatDay, formatTime, toDateKey } from '@/lib/format';
 import { cn, errorMessage } from '@/lib/utils';
 
 const PAGE = 30;
@@ -71,22 +70,78 @@ function upsert(data: Pages | undefined, message: Message): Pages {
   };
 }
 
-export function ChatView({ bookingId }: { bookingId: string }) {
+export interface ChatContext {
+  role: 'user' | 'astrologer' | undefined;
+  otherName: string;
+  otherAvatar: string;
+  otherTyping: boolean;
+  writable: boolean;
+  /** Opens the photo/video picker of the composer (the pandit's "Photo / video" button). */
+  pickMedia: () => void;
+}
+
+interface ChatViewProps {
+  bookingId: string;
+  /** False while the chat is not open yet (a booking waiting for the pandit): no chat requests are made. */
+  enabled?: boolean;
+  /** The page header; it gets who the other side is. */
+  renderHeader: (ctx: ChatContext) => ReactNode;
+  /** Inside the scroll area, above the messages: the booking status card, "Was it done?" and so on. */
+  top?: ReactNode;
+  /** Above the composer while the chat can be written to (the pandit's Photo / video and Mark done). */
+  renderActions?: (ctx: ChatContext) => ReactNode;
+  /** Under the composer (call time left). */
+  footer?: ReactNode;
+  /** In place of the composer when the chat is read-only. */
+  closedNote?: ReactNode;
+  /** Shown instead of the composer when `enabled` is false. */
+  disabledNote?: ReactNode;
+  /** Text of the empty-chat hint. */
+  emptyHint?: string;
+}
+
+/**
+ * The pooja chat, laid out as one page: header, scrolling messages (with `top` above them), and the
+ * composer. The user's booking page and the pandit's chat page both embed it.
+ */
+export function ChatView({
+  bookingId,
+  enabled = true,
+  renderHeader,
+  top,
+  renderActions,
+  footer,
+  closedNote,
+  disabledNote,
+  emptyHint = 'Messages, photos and videos about this pooja appear here.',
+}: ChatViewProps) {
   const queryClient = useQueryClient();
   const { socket, connected } = useRealtime();
-  const thread = useQuery(pujaQueries.thread(bookingId));
+  const thread = useQuery({ ...pujaQueries.thread(bookingId), enabled });
   const messages = useInfiniteQuery({
     queryKey: pujaKeys.messages(bookingId),
     queryFn: ({ pageParam }) => api.listMessages(bookingId, pageParam, PAGE),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.length < PAGE ? undefined : last[last.length - 1]?.createdAt),
     staleTime: Infinity,
+    enabled,
   });
   const [otherTyping, setOtherTyping] = useState(false);
+  // "Photo / video" outside the composer asks it to open its picker (the composer owns the input).
+  const [pickRequest, setPickRequest] = useState(0);
 
   const role = thread.data?.role;
-  const otherName = role === 'user' ? thread.data?.providerName : thread.data?.userName;
-  const otherAvatar = role === 'user' ? thread.data?.providerAvatar : thread.data?.userAvatar;
+  const otherName = (role === 'user' ? thread.data?.providerName : thread.data?.userName) ?? '';
+  const otherAvatar = (role === 'user' ? thread.data?.providerAvatar : thread.data?.userAvatar) ?? '';
+  const writable = Boolean(enabled && thread.data?.writable);
+  const ctx: ChatContext = {
+    role,
+    otherName,
+    otherAvatar,
+    otherTyping,
+    writable,
+    pickMedia: () => setPickRequest((n) => n + 1),
+  };
 
   const addMessage = useCallback(
     (message: Message) =>
@@ -96,7 +151,7 @@ export function ChatView({ bookingId }: { bookingId: string }) {
 
   // Join the booking's room for live messages and typing.
   useEffect(() => {
-    if (!socket || !connected) return;
+    if (!enabled || !socket || !connected) return;
     void emitWithAck(socket, 'register', { threadId: bookingId }).catch(() => undefined);
     const onMessage = (payload: unknown) => {
       const parsed = messageSchema.safeParse(payload);
@@ -104,8 +159,13 @@ export function ChatView({ bookingId }: { bookingId: string }) {
       addMessage(parsed.data);
       setOtherTyping(false);
       void api.markThreadRead(bookingId).catch(() => undefined);
-      if (parsed.data.senderRole === 'system')
+      if (parsed.data.senderRole === 'system') {
         void queryClient.invalidateQueries({ queryKey: pujaKeys.thread(bookingId) });
+        void queryClient.invalidateQueries({ queryKey: pujaKeys.booking(bookingId) });
+      }
+      // A photo or video counts toward "Mark done".
+      if (parsed.data.messageType === 'image' || parsed.data.messageType === 'video')
+        void queryClient.invalidateQueries({ queryKey: pujaKeys.booking(bookingId) });
     };
     let typingTimer: ReturnType<typeof setTimeout> | undefined;
     const onTyping = (payload: { threadId?: string; isTyping?: boolean }) => {
@@ -122,7 +182,7 @@ export function ChatView({ bookingId }: { bookingId: string }) {
       socket.off('typing', onTyping);
       socket.emit('leave_thread', { threadId: bookingId });
     };
-  }, [socket, connected, bookingId, addMessage, queryClient]);
+  }, [enabled, socket, connected, bookingId, addMessage, queryClient]);
 
   // Opening the chat reads it.
   useEffect(() => {
@@ -147,74 +207,31 @@ export function ChatView({ bookingId }: { bookingId: string }) {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [newestId]);
 
-  const bookingPath = role === 'astrologer' ? '/a/bookings/$id' : '/u/bookings/$id';
-  // Same rule as the Call/Video buttons on the booking page: chat open and the booked time not over.
-  const callEnd = toDate(thread.data?.slotEnd);
-  const canCall = role === 'user' && thread.data?.writable && callEnd !== null && callEnd > new Date();
-  // Voice calls share a talk-time limit per booking: once it is used up only Video stays.
-  const voice = useVoiceCallTime(bookingId, Boolean(canCall));
+  const onSentMedia = (m: Message) => {
+    addMessage(m);
+    if (!m._id.startsWith('local-') && (m.messageType === 'image' || m.messageType === 'video'))
+      void queryClient.invalidateQueries({ queryKey: pujaKeys.booking(bookingId) });
+  };
 
   return (
     <div className="mx-auto flex h-svh w-full max-w-md flex-col bg-background">
-      <PageHeader
-        leading={<PersonAvatar name={otherName} src={otherAvatar} className="size-10 shrink-0" />}
-        title={otherName || 'Chat'}
-        subtitle={
-          otherTyping ? <span className="font-medium text-success-text">typing…</span> : thread.data?.pujaName
-        }
-        backTo={role ? `/${role === 'astrologer' ? 'a' : 'u'}/bookings/${bookingId}` : '/'}
-        actions={
-          <>
-            {thread.data && <BookingStatusBadge status={thread.data.bookingStatus} role={thread.data.role} />}
-            {canCall && (
-              <>
-                {!voice.usedUp && (
-                  <Button asChild variant="soft" size="icon-sm" aria-label="Call">
-                    <Link
-                      to="/call/$bookingId"
-                      params={{ bookingId }}
-                      search={{ type: 'call' }}
-                      onClick={handOffCallToApp(bookingId, 'call')}
-                    >
-                      <Phone className="size-[18px]" />
-                    </Link>
-                  </Button>
-                )}
-                <Button asChild variant="soft" size="icon-sm" aria-label="Video call">
-                  <Link
-                    to="/call/$bookingId"
-                    params={{ bookingId }}
-                    search={{ type: 'video' }}
-                    onClick={handOffCallToApp(bookingId, 'video')}
-                  >
-                    <Video className="size-[18px]" />
-                  </Link>
-                </Button>
-              </>
-            )}
-          </>
-        }
-      />
+      {renderHeader(ctx)}
 
-      <div
-        ref={scroller}
-        className="flex flex-1 flex-col overflow-y-auto overscroll-contain bg-elevated px-3 py-3"
-      >
-        {thread.isError ? (
+      <div ref={scroller} className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-3.5">
+        {top && <div className="mb-1 flex flex-col gap-3">{top}</div>}
+        {!enabled ? null : thread.isError ? (
           <QueryError error={thread.error} onRetry={() => void thread.refetch()} />
         ) : messages.isPending ? (
           <ChatSkeleton />
         ) : messages.isError ? (
           <QueryError error={messages.error} onRetry={() => void messages.refetch()} />
         ) : list.length === 0 ? (
-          <div className="m-auto flex max-w-60 flex-col items-center gap-2 text-center">
-            <div className="flex size-14 items-center justify-center rounded-full bg-primary-soft">
-              <MessageCircleHeart className="size-7 text-primary" strokeWidth={1.6} />
+          <div className="m-auto flex max-w-64 flex-col items-center gap-2 py-6 text-center">
+            <div className="flex size-14 items-center justify-center rounded-full bg-saffron-soft">
+              <MessageCircleHeart className="size-7 text-saffron-text" strokeWidth={1.6} />
             </div>
             <p className="font-semibold">Say namaste</p>
-            <p className="text-[13px] text-muted-foreground">
-              Messages, photos and videos about this pooja appear here.
-            </p>
+            <p className="text-[13px] text-muted-foreground">{emptyHint}</p>
           </div>
         ) : (
           <>
@@ -239,38 +256,41 @@ export function ChatView({ bookingId }: { bookingId: string }) {
               return (
                 <div key={m._id} className="contents">
                   {newDay && (
-                    <div className="my-3 flex items-center gap-3 px-6">
-                      <span className="h-px flex-1 bg-border" />
-                      <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-card">
-                        {formatDay(m.createdAt)}
-                      </span>
-                      <span className="h-px flex-1 bg-border" />
-                    </div>
+                    <span className="my-3 self-center text-xs font-semibold text-muted-foreground">
+                      {formatDay(m.createdAt)}
+                    </span>
                   )}
                   <MessageBubble message={m} mine={m.senderRole === role} tight={sameSide} />
                 </div>
               );
             })}
+            {otherTyping && (
+              <span className="mt-2 self-start text-xs font-medium text-live-text">
+                {otherName || 'They'} {otherName ? 'is' : 'are'} typing…
+              </span>
+            )}
           </>
         )}
       </div>
 
-      {thread.data &&
-        (thread.data.writable ? (
-          <Composer bookingId={bookingId} role={role} onSent={addMessage} />
-        ) : (
-          <div className="flex items-center gap-3 border-t bg-background px-4 pt-3 pb-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted">
-              <Lock className="size-4 text-muted-foreground" />
-            </span>
-            <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">This chat is closed.</p>
-            <Button asChild variant="soft" size="sm">
-              <Link to={bookingPath} params={{ id: bookingId }}>
-                View booking
-              </Link>
-            </Button>
+      {!enabled ? (
+        disabledNote
+      ) : thread.data ? (
+        writable ? (
+          <div className="flex flex-col gap-2.5 bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-bar">
+            {renderActions?.(ctx)}
+            <Composer bookingId={bookingId} role={role} onSent={onSentMedia} pickRequest={pickRequest} />
+            {footer}
           </div>
-        ))}
+        ) : (
+          (closedNote ?? (
+            <div className="flex items-center justify-center gap-2 bg-white px-4 py-4 text-[13px] text-muted-foreground shadow-bar">
+              <Lock className="size-4" />
+              This chat is closed. You can still read it.
+            </div>
+          ))
+        )
+      ) : null}
     </div>
   );
 }
@@ -303,8 +323,8 @@ function ChatSkeleton() {
 function MessageBubble({ message: m, mine, tight }: { message: Message; mine: boolean; tight?: boolean }) {
   if (m.senderRole === 'system' || m.messageType === 'informative') {
     return (
-      <div className="my-2 flex max-w-[92%] gap-2 self-center rounded-xl border border-primary-tint bg-primary-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground/90">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary-strong" />
+      <div className="my-2 flex max-w-[92%] gap-2 self-center rounded-xl bg-elevated px-3.5 py-2 text-center text-[13px] leading-relaxed text-ink-soft">
+        <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         <p>{m.message}</p>
       </div>
     );
@@ -334,7 +354,7 @@ function MessageBubble({ message: m, mine, tight }: { message: Message; mine: bo
         isMedia && !m.message
           ? 'absolute right-2.5 bottom-2.5 rounded-full bg-foreground/55 px-2 py-1 text-background'
           : 'self-end',
-        !(isMedia && !m.message) && (mine ? 'text-foreground/55' : 'text-muted-foreground'),
+        !(isMedia && !m.message) && (mine ? 'text-white/65' : 'text-muted-foreground'),
       )}
     >
       {formatTime(m.createdAt)}
@@ -344,7 +364,7 @@ function MessageBubble({ message: m, mine, tight }: { message: Message; mine: bo
         ) : pending ? (
           <Loader2 className="size-3 animate-spin" />
         ) : m.status === 'read' ? (
-          <CheckCheck className={cn('size-3.5', !(isMedia && !m.message) && 'text-info')} />
+          <CheckCheck className={cn('size-3.5', !(isMedia && !m.message) && 'text-saffron')} />
         ) : (
           <Check className="size-3.5" />
         ))}
@@ -354,12 +374,12 @@ function MessageBubble({ message: m, mine, tight }: { message: Message; mine: bo
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-1 text-[15px] leading-snug shadow-card',
-        tight ? 'mt-1' : 'mt-2.5',
-        isMedia ? 'w-[72%] max-w-72 rounded-2xl p-1' : 'max-w-[80%] rounded-2xl px-3.5 py-2',
+        'relative flex flex-col gap-1 text-[15px] leading-normal',
+        tight ? 'mt-1' : 'mt-3',
+        isMedia ? 'w-[64%] max-w-60 rounded-2xl p-1' : 'max-w-[78%] rounded-2xl px-3.5 py-2.5',
         mine
-          ? 'self-end rounded-br-md border border-primary-tint/70 bg-primary-soft text-foreground'
-          : 'self-start rounded-bl-md bg-card',
+          ? 'self-end rounded-br-[4px] bg-ink text-white'
+          : 'self-start rounded-bl-[4px] border border-border bg-white text-ink',
       )}
     >
       {m.messageType === 'image' && m.fileLink && (
@@ -399,16 +419,22 @@ function Composer({
   bookingId,
   role,
   onSent,
+  pickRequest,
 }: {
   bookingId: string;
   role: 'user' | 'astrologer' | undefined;
   onSent: (m: Message) => void;
+  /** Bumped by the page's own Photo / video button: opens the picker. */
+  pickRequest: number;
 }) {
   const queryClient = useQueryClient();
   const { socket, connected } = useRealtime();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (pickRequest > 0) fileInput.current?.click();
+  }, [pickRequest]);
   const typingSent = useRef(0);
 
   const deliver = async (
@@ -523,7 +549,7 @@ function Composer({
   };
 
   return (
-    <div className="flex items-end gap-2 border-t bg-background px-2.5 pt-2.5 pb-2.5">
+    <div className="flex items-end gap-2">
       <input
         ref={fileInput}
         type="file"
@@ -534,16 +560,23 @@ function Composer({
           if (f) void sendFile(f);
         }}
       />
-      <Button
-        variant="soft"
-        size="icon-lg"
-        aria-label="Send photo or video"
-        disabled={busy}
-        onClick={() => fileInput.current?.click()}
-      >
-        <ImagePlus className="size-5" />
-      </Button>
+      {/* The pandit has a full-width Photo / video button above; the user picks media from here. */}
+      {role !== 'astrologer' && (
+        <Button
+          variant="outline"
+          size="icon-lg"
+          aria-label="Send a photo or video"
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+        >
+          <ImagePlus />
+        </Button>
+      )}
+      <label htmlFor={`msg-${bookingId}`} className="sr-label">
+        Message
+      </label>
       <Textarea
+        id={`msg-${bookingId}`}
         value={text}
         onChange={(e) => onType(e.target.value)}
         onKeyDown={(e) => {
@@ -554,17 +587,17 @@ function Composer({
         }}
         rows={1}
         maxLength={4000}
-        placeholder="Message"
-        className="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border-transparent bg-muted px-4 py-2.5 focus-visible:bg-card"
+        placeholder="Write a message"
+        className="max-h-32 min-h-11 flex-1 resize-none rounded-[22px] border-border bg-canvas px-4 py-2.5 text-[15px] focus-visible:bg-white"
       />
       <Button
+        variant="ink"
         size="icon-lg"
-        className="rounded-full shadow-[0_2px_8px_rgb(255_152_0/0.35)]"
         aria-label="Send"
         disabled={busy || !text.trim()}
         onClick={() => void sendText()}
       >
-        {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal className="size-5" />}
+        {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
       </Button>
     </div>
   );
